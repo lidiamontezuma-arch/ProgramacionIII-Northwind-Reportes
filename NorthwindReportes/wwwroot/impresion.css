@@ -1,0 +1,14 @@
+.solo-imprimir { display: none; }
+@media print {
+    @page { size: letter; margin: 16mm; }
+    .sidebar, .top-row, .no-imprimir, #blazor-error-ui, blazor-reconnect-modal { display: none !important; }
+    .page, main, article.content { display: block !important; width: 100% !important; padding: 0 !important; margin: 0 !important; }
+    .solo-imprimir { display: block; }
+    .reporte { color: #000; }
+    .reporte h1 { font-size: 20pt; }
+    .reporte h2 { font-size: 15pt; break-after: avoid; }
+    .reporte table { width: 100%; font-size: 10pt; }
+    .reporte thead { display: table-header-group; }
+    .reporte tr { break-inside: avoid; }
+    .grupo > p { break-before: avoid; }
+}

@@ -1,0 +1,107 @@
+@page "/reporte"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using NorthwindReportes.Modelos
+@inject NorthwindReportes.Datos.ProductosAdo Datos
+
+<PageTitle>Reporte de inventario</PageTitle>
+<div class="no-imprimir">
+    <h1>Preparar reporte</h1>
+    <p>Productos activos agrupados por categoría.</p>
+    <label class="form-label" for="limite">Límite de existencias</label>
+    <input id="limite" class="form-control mb-3" type="text" inputmode="numeric" @bind="limiteTexto" disabled="@cargando" />
+
+    <label class="form-label" for="categoria">Categoría</label>
+    <select id="categoria" class="form-control mb-3" @bind="categoriaTexto" disabled="@cargando">
+        <option value="">Todas las categorías</option>
+        <option value="SIN">Sin categoría</option>
+        @foreach (var cat in categorias)
+        {
+            <option value="@cat.Id">@cat.Nombre</option>
+        }
+    </select>
+
+    <button class="btn btn-primary mb-3" @onclick="GenerarAsync" disabled="@cargando">Generar reporte</button>
+    @if (cargando) { <p role="status">Generando reporte...</p> }
+    @if (error != "") { <p class="alert alert-danger" role="alert">@error</p> }
+    @if (!generado && !cargando && error == "") { <p>Ingresa un límite entero entre 0 y 32767 y genera el reporte.</p> }
+</div>
+@if (generado)
+{
+    <section class="reporte" aria-label="Resultado del reporte">
+        <h1>Productos activos con existencias bajas</h1>
+        <p>Existencias inferiores a @limiteAplicado. Categoría: @categoriaAplicada.</p>
+        <p>El límite es un criterio de revisión, no una regla de reposición.</p>
+        @if (productos.Count == 0) { <p>No hay productos que cumplan los criterios.</p> }
+        @foreach (var grupo in productos.GroupBy(producto => producto.CategoriaId))
+        {
+            <section class="grupo">
+                <h2>@grupo.First().Categoria</h2>
+                <table class="table table-striped">
+                    <thead><tr><th scope="col">ID</th><th scope="col">Producto</th><th scope="col">Existencias</th></tr></thead>
+                    <tbody>@foreach (Producto producto in grupo)
+                    {
+                        <tr><td>@producto.Id</td><td>@producto.Nombre</td><td>@producto.Existencias</td></tr>
+                    }</tbody>
+                </table>
+                <p>Productos en esta categoría: @grupo.Count()</p>
+            </section>
+        }
+        <p><strong>Total de productos: @productos.Count</strong></p>
+    </section>
+}
+else
+{
+    <p class="solo-imprimir">No hay un reporte generado. Regresa a la aplicación, revisa los datos y genera el reporte antes de imprimir.</p>
+}
+
+@code {
+    private string limiteTexto = "10";
+    private string categoriaTexto = "";
+    private string categoriaAplicada = "todas";
+    private int limiteAplicado;
+    private bool cargando;
+    private bool generado;
+    private string error = "";
+    private List<Producto> productos = new List<Producto>();
+    private List<(int Id, string Nombre)> categorias = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { categorias = await Datos.ListarCategoriasAsync(); }
+        catch { categorias = new(); }
+    }
+
+    private async Task GenerarAsync()
+    {
+        generado = false;
+        productos.Clear();
+        error = "";
+        if (!int.TryParse(limiteTexto, out int limite) || limite < 0 || limite > 32767)
+        {
+            error = "Escribe un número entero entre 0 y 32767.";
+            return;
+        }
+
+        bool esSinCategoria = categoriaTexto == "SIN";
+        int? idCat = null;
+        if (!esSinCategoria && !string.IsNullOrEmpty(categoriaTexto))
+            idCat = int.Parse(categoriaTexto);
+
+        if (esSinCategoria) categoriaAplicada = "Sin categoría";
+        else if (idCat.HasValue) categoriaAplicada = categorias.FirstOrDefault(c => c.Id == idCat.Value).Nombre;
+        else categoriaAplicada = "todas";
+
+        cargando = true;
+        try
+        {
+            productos = await Datos.ConsultarReporteAsync(limite, idCat, esSinCategoria);
+            limiteAplicado = limite;
+            generado = true;
+        }
+        catch (Exception)
+        {
+            error = "No se pudo generar el reporte. Revisa la conexión y vuelve a intentar. Este fallo no significa que haya cero coincidencias.";
+        }
+        finally { cargando = false; }
+    }
+}
